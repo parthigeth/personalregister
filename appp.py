@@ -6,8 +6,15 @@ import sqlite3
 import logging
 import io
 import os
+import tempfile
+from werkzeug.utils import secure_filename
 
-app = Flask(__name__)
+try:
+    from pdf2docx import Converter
+except ImportError:
+    Converter = None
+
+app = Flask(__name__, template_folder='.')
 
 # Set up logging
 logging.basicConfig(level=logging.INFO,
@@ -498,6 +505,65 @@ def get_pending_files():
         file_list.append(file_dict)
     
     return jsonify(file_list)
+
+
+@app.route('/api/convert/pdf-to-word', methods=['POST'])
+def convert_pdf_to_word():
+    if 'file' not in request.files:
+        return jsonify({'status': 'error', 'message': 'No PDF file uploaded.'}), 400
+
+    uploaded_file = request.files['file']
+    if uploaded_file.filename == '':
+        return jsonify({'status': 'error', 'message': 'No PDF file selected.'}), 400
+
+
+    if Converter is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'PDF conversion support is not installed on this server.'
+        }), 500
+
+    if not uploaded_file.filename.lower().endswith('.pdf'):
+        return jsonify({'status': 'error', 'message': 'Please upload a PDF file.'}), 400
+
+    safe_stem = os.path.splitext(secure_filename(uploaded_file.filename))[0] or 'converted'
+    output_name = f"{safe_stem}.docx"
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as input_tmp:
+        uploaded_file.save(input_tmp.name)
+        input_path = input_tmp.name
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix='.docx') as output_tmp:
+        output_path = output_tmp.name
+
+    converter = None
+    try:
+        converter = Converter(input_path)
+        converter.convert(output_path)
+        converter.close()
+
+        with open(output_path, 'rb') as doc_file:
+            converted_doc = io.BytesIO(doc_file.read())
+        converted_doc.seek(0)
+
+        return send_file(
+            converted_doc,
+            mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            as_attachment=True,
+            download_name=output_name
+        )
+    except Exception as e:
+        if converter is not None:
+            converter.close()
+        return jsonify({
+            'status': 'error',
+            'message': f'Conversion failed. Tamil text may need embedded fonts in the PDF. Details: {str(e)}'
+        }), 500
+    finally:
+        if os.path.exists(input_path):
+            os.remove(input_path)
+        if os.path.exists(output_path):
+            os.remove(output_path)
 
 if __name__ == '__main__':
     app.run(debug=True)
