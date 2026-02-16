@@ -3,3 +3,4 @@ pandas
 python-dateutil
 xlsxwriter
 gunicorn
+pdf2docx

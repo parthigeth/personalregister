@@ -227,6 +227,22 @@
             </div>
         </div>
 
+
+        <!-- Tamil PDF to Word Converter -->
+        <div class="mt-6">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-bold mb-2">Tamil PDF to Word (Keep Layout)</h2>
+                <p class="text-sm text-gray-600 mb-4">Upload a Tamil PDF and download a Word file while preserving the original alignment as much as possible.</p>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="file" id="pdfInput" accept="application/pdf" class="p-2 border rounded w-full" />
+                    <button onclick="convertPdfToWord()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                        Convert to Word
+                    </button>
+                </div>
+                <p id="pdfConvertStatus" class="text-sm mt-3 text-gray-500"></p>
+            </div>
+        </div>
+
         <!-- Chart -->
         <div class="mt-6">
             <div class="bg-white rounded-lg shadow p-6">
@@ -597,6 +613,54 @@
                     }
                 }
             });
+        }
+
+
+        // Convert Tamil PDF to Word
+        async function convertPdfToWord() {
+            const input = document.getElementById('pdfInput');
+            const status = document.getElementById('pdfConvertStatus');
+
+            if (!input.files.length) {
+                status.textContent = 'Please select a PDF file first.';
+                status.className = 'text-sm mt-3 text-red-600';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', input.files[0]);
+
+            status.textContent = 'Converting...';
+            status.className = 'text-sm mt-3 text-blue-600';
+
+            try {
+                const response = await fetch('/api/convert/pdf-to-word', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.message || 'Conversion failed');
+                }
+
+                const blob = await response.blob();
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                const originalName = input.files[0].name.replace(/\.pdf$/i, '');
+                anchor.href = downloadUrl;
+                anchor.download = `${originalName || 'converted'}.docx`;
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                window.URL.revokeObjectURL(downloadUrl);
+
+                status.textContent = 'Conversion complete. Download started.';
+                status.className = 'text-sm mt-3 text-green-600';
+            } catch (error) {
+                status.textContent = `Error: ${error.message}`;
+                status.className = 'text-sm mt-3 text-red-600';
+            }
         }
 
         // Initialize the page
